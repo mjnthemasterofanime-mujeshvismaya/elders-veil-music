@@ -18,7 +18,7 @@ function card(m){
   const id=Number(m.id),title=esc(m.title||'Untitled'),artist=esc(m.artist||"Elder'sVeil Studio"),album=esc(m.album||''),poster=esc(m.poster_url||'/assets/elder-veil-logo.png');
   return `<article class="music-card" data-track-id="${id}">
     <button class="music-card-poster" type="button" data-play="${id}" aria-label="Play ${title}">
-      <img src="${poster}" alt="Poster for ${title}" loading="lazy" onerror="this.onerror=null;this.src='/assets/elder-veil-logo.png';this.classList.add('fallback-poster')">
+      <img src="${poster}" alt="Poster for ${title}" loading="lazy" data-fallback-poster>
       <span class="poster-play" aria-hidden="true">▶</span>
     </button>
     <div class="music-card-info">
@@ -29,6 +29,15 @@ function card(m){
     </div>
   </article>`;
 }
+document.addEventListener('error',e=>{
+  const img=e.target;
+  if(!(img instanceof HTMLImageElement))return;
+  if(!img.matches('[data-fallback-poster]'))return;
+
+  img.removeAttribute('data-fallback-poster');
+  img.src='/assets/elder-veil-logo.png';
+  img.classList.add('fallback-poster');
+},true);
 function renderGrid(el,list){
   if(!el)return;
   window.currentTracks=Array.isArray(list)?list:[];
