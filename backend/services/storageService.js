@@ -1,27 +1,76 @@
-// Storage layer. Only this file knows WHERE files live.
-// To use S3/R2/Supabase/Cloudinary later, keep the same two functions: save() and remove().
-const fs = require('fs/promises');
-const path = require('path');
-const crypto = require('crypto');
+const cloudinary = require('cloudinary').v2;
 
-const ROOT = path.join(__dirname, '..', '..', 'uploads');
+// Cloudinary uses CLOUDINARY_URL from your environment variables.
+// Example:
+// CLOUDINARY_URL=cloudinary://API_KEY:API_SECRET@CLOUD_NAME
 
-// save(buffer, folder, ext) -> public URL, e.g. "/uploads/music/ab12.mp3"
-async function save(buffer, folder, ext) {
-  const name = crypto.randomBytes(12).toString('hex') + ext;
-  await fs.mkdir(path.join(ROOT, folder), { recursive: true });
-  await fs.writeFile(path.join(ROOT, folder, name), buffer);
-  return `/uploads/${folder}/${name}`;
+if (!process.env.CLOUDINARY_URL) {
+  console.warn('WARNING: CLOUDINARY_URL is not configured.');
 }
 
-// remove(url) -> deletes the file behind a URL (never throws)
+// Determine Cloudinary resource type.
+// Music/audio files are uploaded as "video" resources by Cloudinary.
+// Posters/images are uploaded as "image" resources.
+function getResourceType(folder) {
+  return folder === 'music' ? 'video' : 'image';
+}
+
+// save(buffer, folder, ext) -> Cloudinary secure URL
+async function save(buffer, folder, ext) {
+  const resourceType = getResourceType(folder);
+
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder: `eldersveil/${folder}`,
+        resource_type: resourceType,
+        use_filename: false,
+        unique_filename: true,
+      },
+      (error, result) => {
+        if (error) {
+          console.error('Cloudinary upload error:', error);
+          return reject(error);
+        }
+
+        resolve(result.secure_url);
+      }
+    );
+
+    uploadStream.end(buffer);
+  });
+}
+
+// remove(url) -> deletes the corresponding Cloudinary file
 async function remove(url) {
   try {
-    if (!url || !url.startsWith('/uploads/')) return;
-    const file = path.resolve(ROOT, url.replace('/uploads/', ''));
-    if (!file.startsWith(ROOT)) return; // safety: stay inside uploads
-    await fs.unlink(file);
-  } catch (e) { /* already gone */ }
+    if (!url || !url.includes('res.cloudinary.com')) return;
+
+    const resourceType = url.includes('/video/upload/')
+      ? 'video'
+      : 'image';
+
+    // Extract the path after /upload/
+    let publicId = url.split('/upload/')[1];
+
+    if (!publicId) return;
+
+    // Remove version segment such as v123456789/
+    publicId = publicId.replace(/^v\d+\//, '');
+
+    // Remove file extension
+    publicId = publicId.replace(/\.[^/.]+$/, '');
+
+    await cloudinary.uploader.destroy(publicId, {
+      resource_type: resourceType,
+      type: 'upload',
+    });
+  } catch (error) {
+    console.error('Cloudinary delete error:', error.message);
+  }
 }
 
-module.exports = { save, remove, ROOT };
+module.exports = {
+  save,
+  remove,
+};
