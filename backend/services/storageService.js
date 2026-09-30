@@ -1,16 +1,15 @@
 const cloudinary = require('cloudinary').v2;
 
-// Cloudinary uses CLOUDINARY_URL from your environment variables.
-// Example:
-// CLOUDINARY_URL=cloudinary://API_KEY:API_SECRET@CLOUD_NAME
-
-if (!process.env.CLOUDINARY_URL) {
-  console.warn('WARNING: CLOUDINARY_URL is not configured.');
-}
+// Configure Cloudinary using separate environment variables.
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
 
 // Determine Cloudinary resource type.
-// Music/audio files are uploaded as "video" resources by Cloudinary.
-// Posters/images are uploaded as "image" resources.
+// Music/audio files use the "video" resource type.
+// Posters/images use the "image" resource type.
 function getResourceType(folder) {
   return folder === 'music' ? 'video' : 'image';
 }
@@ -50,12 +49,11 @@ async function remove(url) {
       ? 'video'
       : 'image';
 
-    // Extract the path after /upload/
     let publicId = url.split('/upload/')[1];
 
     if (!publicId) return;
 
-    // Remove version segment such as v123456789/
+    // Remove Cloudinary version, e.g. v123456789/
     publicId = publicId.replace(/^v\d+\//, '');
 
     // Remove file extension
